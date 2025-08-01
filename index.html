@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FC Barcelona — Next Match Countdown</title>
+
+<!-- Google Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Coda:wght@800&family=Merriweather:wght@700&display=swap" rel="stylesheet">
+
+<style>
+/* === CONTAINER === */
+#fs-upcoming{
+  position:relative;width:614px;height:300px;margin:auto;
+  background:black;border-radius:12px;overflow:hidden;color:#fff;
+}
+
+/* hide original embed (we'll overlay our own UI) */
+#fs-upcoming>*:not(.overlay){visibility:hidden}
+
+/* === OVERLAY === */
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1.3rem;background:rgba(0,0,0,.55);z-index:5}
+.title{font:800 26px/1 "Coda",system-ui;letter-spacing:.5px;text-transform:uppercase;text-align:center}
+.details{font:700 14px/1.2 "Merriweather",serif;text-align:center;opacity:.9}
+.countdown{display:flex;gap:28px}
+.unit{display:flex;flex-direction:column;align-items:center;min-width:70px}
+.num{font:700 38px/1 "Merriweather",serif}
+.lbl{font:700 11px/1 "Merriweather",serif;letter-spacing:1px;text-transform:uppercase;opacity:.75}
+
+/* === TEAM BADGES (LEFT vs RIGHT) === */
+.badge-left{
+  position:absolute;top:18px;left:18px;z-index:5;
+  width:48px;height:48px;border-radius:50%;border:2px solid #fff;background:#fff;
+}
+.badge-right{
+  position:absolute;top:18px;right:18px;z-index:5;
+  width:48px;height:48px;border-radius:50%;border:2px solid #fff;background:#fff;
+}
+
+/* Removed the football icon entirely */
+</style>
+</head>
+<body>
+
+<div id="fs-upcoming">
+  <!-- overlay UI -->
+  <div class="overlay" id="overlay" style="display:none">
+    <!-- Team badges: Home team left, Away team right -->
+    <img id="homeImg" class="badge-left" alt="Home Team">
+    <img id="awayImg" class="badge-right" alt="Away Team">
+    
+    <!-- Removed the football icon span -->
+
+    <div class="title" id="matchTitle">Loading…</div>
+    <div class="details" id="matchMeta"></div>
+
+    <div class="countdown">
+      <div class="unit"><span class="num" id="d">00</span><span class="lbl">Days</span></div>
+      <div class="unit"><span class="num" id="h">00</span><span class="lbl">Hours</span></div>
+      <div class="unit"><span class="num" id="m">00</span><span class="lbl">Mins</span></div>
+      <div class="unit"><span class="num" id="s">00</span><span class="lbl">Secs</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- FootyStats loader -->
+<script>(function(w,d,s,o,f,js,fjs){
+  w['fsUpcomingEmbed']=o;w[o]=w[o]||function(){(w[o].q=w[o].q||[]).push(arguments)};
+  js=d.createElement(s);fjs=d.getElementsByTagName(s)[0];js.id=o;js.src=f;js.async=1;fjs.parentNode.insertBefore(js,fjs);
+})(window,document,'script','fsUpcoming','https://cdn.footystats.org/embeds/upcoming.js');
+fsUpcoming('params',{teamID:83});
+</script>
+
+<script>
+/* -------------------------------------------------
+   Convert FootyStats time to CEST WITHOUT any changes
+   (Simply return the time as-is)
+---------------------------------------------------*/
+function convertToCEST(footystatsTime) {
+  return footystatsTime;
+}
+
+/* -------------------------------------------------
+   Simple date parsing (no timezone conversion - use CEST time directly)
+---------------------------------------------------*/
+function parseMatchDateTime(dateStr, cestTimeStr) {
+  const currentYear = new Date().getFullYear();
+  
+  // Clean date string
+  const dateClean = dateStr.replace(/(\d+)(st|nd|rd|th)/g, '$1').replace(/^\w+\s+/, '');
+  
+  // Parse date components
+  const months = ['january','february','march','april','may','june',
+                  'july','august','september','october','november','december'];
+  
+  const parts = dateClean.toLowerCase().split(' ');
+  const day = parseInt(parts[0], 10);
+  const monthName = parts[1];
+  const monthIndex = months.findIndex(m => m.startsWith(monthName.substring(0,3)));
+  
+  if (monthIndex >= 0 && day > 0) {
+    const [hour, minute = 0] = cestTimeStr.split(':').map(Number);
+    
+    // Use CEST time as-is
+    const matchDate = new Date(currentYear, monthIndex, day, hour, minute);
+    
+    console.log(`✓ Match time (CEST): ${matchDate}`);
+    return matchDate;
+  }
+  
+  throw new Error(`Cannot parse date: ${dateStr} ${cestTimeStr}`);
+}
+
+/* -------------------------------------------------
+   Main application
+---------------------------------------------------*/
+const API = 'https://footystats.org/e/upcoming?id=83';
+
+(async () => {
+  try {
+    const res = await fetch(API, {mode:'cors'});
+    const data = await res.json();
+    console.log('FootyStats API response:', data);
+    
+    if (!data.date || !data.time) throw Error('No fixture returned');
+    
+    /* ----- Convert time to CEST (without changes) ----- */
+    const cestTime = convertToCEST(data.time);
+    console.log(`Time display: ${data.time} → ${cestTime} (no conversion applied)`);
+    
+    /* ----- UI populate ----- */
+    document.getElementById('matchTitle').textContent = data.match_name || 'Next Match';
+    document.getElementById('matchMeta').textContent = `${data.competition || 'Competition'} • ${data.date} • ${cestTime} CEST`;
+    
+    if (data.home_image) document.getElementById('homeImg').src = data.home_image;
+    if (data.away_image) document.getElementById('awayImg').src = data.away_image;
+    
+    document.getElementById('overlay').style.display = 'flex';
+
+    /* ----- Parse match time using the CEST time as-is ----- */
+    const target = parseMatchDateTime(data.date, cestTime);
+    console.log('Countdown target time:', target);
+    
+    /* ----- Live countdown ----- */
+    const pad = n => String(n).padStart(2,'0');
+    const tick = () => {
+      const diff = target.getTime() - Date.now();
+      
+      if (diff <= 0) {
+        ['d','h','m','s'].forEach(id => document.getElementById(id).textContent = '00');
+        document.getElementById('matchTitle').textContent = 'MATCH DAY!';
+        return;
+      }
+      
+      const totalSeconds = Math.floor(diff / 1000);
+      const days = Math.floor(totalSeconds / 86400);
+      const hours = Math.floor((totalSeconds % 86400) / 3600);
+      const mins = Math.floor((totalSeconds % 3600) / 60);
+      const secs = totalSeconds % 60;
+      
+      document.getElementById('d').textContent = pad(days);
+      document.getElementById('h').textContent = pad(hours);
+      document.getElementById('m').textContent = pad(mins);
+      document.getElementById('s').textContent = pad(secs);
+      
+      requestAnimationFrame(tick);
+    };
+    
+    tick();
+    
+  } catch (err) {
+    console.error('Countdown setup failed:', err);
+    document.getElementById('matchTitle').textContent = 'Error Loading Match';
+    document.getElementById('matchMeta').textContent = 'Please refresh the page';
+    document.getElementById('overlay').style.display = 'flex';
+  }
+})();
+</script>
+</body>
+</html>
