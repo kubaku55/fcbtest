@@ -37,8 +37,6 @@
   position:absolute;top:18px;right:18px;z-index:5;
   width:48px;height:48px;border-radius:50%;border:2px solid #fff;background:#fff;
 }
-
-/* Removed the football icon entirely */
 </style>
 </head>
 <body>
@@ -49,8 +47,6 @@
     <!-- Team badges: Home team left, Away team right -->
     <img id="homeImg" class="badge-left" alt="Home Team">
     <img id="awayImg" class="badge-right" alt="Away Team">
-    
-    <!-- Removed the football icon span -->
 
     <div class="title" id="matchTitle">Loading…</div>
     <div class="details" id="matchMeta"></div>
@@ -74,42 +70,39 @@ fsUpcoming('params',{teamID:83});
 
 <script>
 /* -------------------------------------------------
-   Convert FootyStats time to CEST WITHOUT any changes
-   (Simply return the time as-is)
+   Adjust FootyStats time: add +1 hour
 ---------------------------------------------------*/
-function convertToCEST(footystatsTime) {
-  return footystatsTime;
+function adjustMatchTime(footystatsTime) {
+  const [hour, minute = 0] = footystatsTime.split(':').map(Number);
+  const adjustedHour = (hour + 1) % 24; // wrap around if past 23
+  return {
+    timeStr: `${String(adjustedHour).padStart(2,'0')}:${String(minute).padStart(2,'0')}`,
+    dayOffset: (hour + 1 >= 24) ? 1 : 0 // if rollover, add 1 day
+  };
 }
 
 /* -------------------------------------------------
-   Simple date parsing (no timezone conversion - use CEST time directly)
+   Parse date + adjusted time
 ---------------------------------------------------*/
-function parseMatchDateTime(dateStr, cestTimeStr) {
+function parseMatchDateTime(dateStr, adjTimeStr, dayOffset=0) {
   const currentYear = new Date().getFullYear();
-  
-  // Clean date string
+
   const dateClean = dateStr.replace(/(\d+)(st|nd|rd|th)/g, '$1').replace(/^\w+\s+/, '');
-  
-  // Parse date components
   const months = ['january','february','march','april','may','june',
                   'july','august','september','october','november','december'];
-  
+
   const parts = dateClean.toLowerCase().split(' ');
   const day = parseInt(parts[0], 10);
   const monthName = parts[1];
   const monthIndex = months.findIndex(m => m.startsWith(monthName.substring(0,3)));
-  
+
   if (monthIndex >= 0 && day > 0) {
-    const [hour, minute = 0] = cestTimeStr.split(':').map(Number);
-    
-    // Use CEST time as-is
-    const matchDate = new Date(currentYear, monthIndex, day, hour, minute);
-    
-    console.log(`✓ Match time (CEST): ${matchDate}`);
+    const [hour, minute = 0] = adjTimeStr.split(':').map(Number);
+    const matchDate = new Date(currentYear, monthIndex, day + dayOffset, hour, minute);
     return matchDate;
   }
-  
-  throw new Error(`Cannot parse date: ${dateStr} ${cestTimeStr}`);
+
+  throw new Error(`Cannot parse date: ${dateStr} ${adjTimeStr}`);
 }
 
 /* -------------------------------------------------
@@ -122,53 +115,53 @@ const API = 'https://footystats.org/e/upcoming?id=83';
     const res = await fetch(API, {mode:'cors'});
     const data = await res.json();
     console.log('FootyStats API response:', data);
-    
+
     if (!data.date || !data.time) throw Error('No fixture returned');
-    
-    /* ----- Convert time to CEST (without changes) ----- */
-    const cestTime = convertToCEST(data.time);
-    console.log(`Time display: ${data.time} → ${cestTime} (no conversion applied)`);
-    
+
+    /* ----- Adjust time (+1 hour, remove "CEST") ----- */
+    const { timeStr: adjTime, dayOffset } = adjustMatchTime(data.time);
+    console.log(`Time display: ${data.time} → ${adjTime} (+1h applied)`);
+
     /* ----- UI populate ----- */
     document.getElementById('matchTitle').textContent = data.match_name || 'Next Match';
-    document.getElementById('matchMeta').textContent = `${data.competition || 'Competition'} • ${data.date} • ${cestTime} CEST`;
-    
+    document.getElementById('matchMeta').textContent = `${data.competition || 'Competition'} • ${data.date} • ${adjTime}`;
+
     if (data.home_image) document.getElementById('homeImg').src = data.home_image;
     if (data.away_image) document.getElementById('awayImg').src = data.away_image;
-    
+
     document.getElementById('overlay').style.display = 'flex';
 
-    /* ----- Parse match time using the CEST time as-is ----- */
-    const target = parseMatchDateTime(data.date, cestTime);
+    /* ----- Parse match time using adjusted time ----- */
+    const target = parseMatchDateTime(data.date, adjTime, dayOffset);
     console.log('Countdown target time:', target);
-    
+
     /* ----- Live countdown ----- */
     const pad = n => String(n).padStart(2,'0');
     const tick = () => {
       const diff = target.getTime() - Date.now();
-      
+
       if (diff <= 0) {
         ['d','h','m','s'].forEach(id => document.getElementById(id).textContent = '00');
         document.getElementById('matchTitle').textContent = 'MATCH DAY!';
         return;
       }
-      
+
       const totalSeconds = Math.floor(diff / 1000);
       const days = Math.floor(totalSeconds / 86400);
       const hours = Math.floor((totalSeconds % 86400) / 3600);
       const mins = Math.floor((totalSeconds % 3600) / 60);
       const secs = totalSeconds % 60;
-      
+
       document.getElementById('d').textContent = pad(days);
       document.getElementById('h').textContent = pad(hours);
       document.getElementById('m').textContent = pad(mins);
       document.getElementById('s').textContent = pad(secs);
-      
+
       requestAnimationFrame(tick);
     };
-    
+
     tick();
-    
+
   } catch (err) {
     console.error('Countdown setup failed:', err);
     document.getElementById('matchTitle').textContent = 'Error Loading Match';
